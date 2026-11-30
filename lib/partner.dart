@@ -1,9 +1,39 @@
 import 'package:flutter/material.dart';
+import 'chat.dart';
 import 'models.dart';
 import 'order_detail.dart';
+import 'session.dart';
 import 'shared.dart';
 import 'store.dart';
 import 'ui.dart';
+
+const _kShadow = [
+  BoxShadow(color: Color(0x0F14304A), blurRadius: 16, offset: Offset(0, 4)),
+];
+const _kGreen = Color(0xFF1D714C);
+const _kGreenBg = Color(0xFFE1F4E9);
+const _kRed = Color(0xFFB93F43);
+
+String _shortPlace(String address) =>
+    address.split(',').take(2).map((e) => e.trim()).join(', ');
+
+String _rangeLongNoDays(Booking b) {
+  if (b.days <= 1) {
+    return '${b.start.day} ${bulanPanjang[b.start.month - 1]} ${b.start.year}';
+  }
+  if (b.start.month == b.end.month && b.start.year == b.end.year) {
+    return '${b.start.day}\u2013${b.end.day} ${bulanPanjang[b.start.month - 1]} ${b.start.year}';
+  }
+  return '${fmtDate(b.start)} \u2013 ${fmtDate(b.end)}';
+}
+
+String _rangeShortNoDays(Booking b) {
+  if (b.days <= 1) return fmtDate(b.start);
+  if (b.start.month == b.end.month && b.start.year == b.end.year) {
+    return '${b.start.day}\u2013${b.end.day} ${bulanSingkat[b.start.month - 1]} ${b.start.year}';
+  }
+  return '${fmtDate(b.start)} \u2013 ${fmtDate(b.end)}';
+}
 
 class PartnerShell extends StatefulWidget {
   const PartnerShell({super.key});
@@ -17,9 +47,13 @@ class _PartnerShellState extends State<PartnerShell> {
 
   @override
   Widget build(BuildContext context) {
-    const tabs = [_JobsTab(), _ScheduleTab(), _PerformanceTab()];
     return Scaffold(
-      body: tabs[_tab],
+      body: switch (_tab) {
+        0 => const _JobsTab(),
+        1 => const _ScheduleTab(),
+        2 => const ChatInbox(asPartner: true),
+        _ => const _PerformanceTab(),
+      },
       bottomNavigationBar: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
@@ -28,28 +62,31 @@ class _PartnerShellState extends State<PartnerShell> {
                   b.partnerId == store.currentPartnerId &&
                   b.status == BookingStatus.diajukan)
               .length;
-          return NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
-            destinations: [
-              NavigationDestination(
-                icon: Badge(
-                  label: Text('$newReq'),
-                  isLabelVisible: newReq > 0,
-                  child: const Icon(Icons.assignment_outlined),
-                ),
-                selectedIcon: const Icon(Icons.assignment),
-                label: 'Pekerjaan',
+          return FloatNav(
+            index: _tab,
+            onChanged: (i) => setState(() => _tab = i),
+            items: [
+              NavItem(
+                Icons.work_outline_rounded,
+                Icons.work_rounded,
+                'Pekerjaan',
+                badge: newReq,
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.calendar_month_outlined),
-                selectedIcon: Icon(Icons.calendar_month),
-                label: 'Jadwal',
+              const NavItem(
+                Icons.calendar_month_outlined,
+                Icons.calendar_month,
+                'Jadwal',
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.emoji_events_outlined),
-                selectedIcon: Icon(Icons.emoji_events),
-                label: 'Performa',
+              NavItem(
+                Icons.chat_bubble_outline,
+                Icons.chat_bubble,
+                'Chat',
+                badge: store.unreadFor(true),
+              ),
+              const NavItem(
+                Icons.workspace_premium_outlined,
+                Icons.workspace_premium,
+                'Performa',
               ),
             ],
           );
@@ -59,99 +96,49 @@ class _PartnerShellState extends State<PartnerShell> {
   }
 }
 
-class _GradientHeader extends StatelessWidget {
-  const _GradientHeader({required this.title, required this.subtitle, this.child});
-  final String title;
-  final String subtitle;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: kGradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
-      padding: const EdgeInsets.fromLTRB(8, 8, 20, 22),
-      child: SafeArea(
-        bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
-                  tooltip: 'Ganti peran',
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(subtitle, style: const TextStyle(color: Colors.white70)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            if (child != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 16, 0, 0),
-                child: child,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HeaderStat extends StatelessWidget {
-  const _HeaderStat(this.value, this.label);
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        margin: const EdgeInsets.only(right: 8),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.16),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 // ---------- Pekerjaan ----------
 
 class _JobsTab extends StatelessWidget {
   const _JobsTab();
+
+  Widget _title(String text, {Widget? trailing}) => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 24, 0, 14),
+        child: Row(
+          children: [
+            Expanded(child: Text(text, style: kDisplay(20))),
+            if (trailing != null) trailing,
+          ],
+        ),
+      );
+
+  Widget _stat(String value, String label) => Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Glass(
+            radius: 20,
+            opacity: 0.14,
+            blur: 10,
+            child: SizedBox(
+              height: 80,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(value, style: kDisplay(24, color: Colors.white, height: 1.15)),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -173,25 +160,86 @@ class _JobsTab extends StatelessWidget {
                 b.status == BookingStatus.selesai ||
                 b.status == BookingStatus.ditolak ||
                 b.status == BookingStatus.dibatalkan)
-            .toList();
+            .toList()
+          ..sort((a, b) => b.start.compareTo(a.start));
 
         Widget empty(String t) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-              child: Text(t, style: const TextStyle(color: kMuted)),
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Text(t, style: const TextStyle(color: kMuted, fontSize: 13.5)),
             );
 
         return ListView(
           padding: EdgeInsets.zero,
           children: [
-            _GradientHeader(
-              title: 'Halo, ${me.name}',
-              subtitle: store.badge(me.id),
-              child: Row(
-                children: [
-                  _HeaderStat('${requests.length}', 'Permintaan'),
-                  _HeaderStat('${active.length}', 'Aktif'),
-                  _HeaderStat('${store.completedCount(me.id)}', 'Selesai'),
-                ],
+            Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [kDeep, kPrimary],
+                  stops: [0, 0.714],
+                ),
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 16, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Halo,',
+                                  style: TextStyle(color: Color(0xFFB9DED8), fontSize: 16),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(me.name, style: kDisplay(24, color: Colors.white)),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Keluar',
+                            onPressed: () => logout(context),
+                            icon: const Icon(Icons.logout_rounded, color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          StatusPill(store.badge(me.id), bg: _kGreenBg, fg: _kGreen),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              me.isTeam
+                                  ? '${me.category.label} \u00b7 Tim ${me.members} orang'
+                                  : me.category.label,
+                              style: const TextStyle(
+                                color: Color(0xFFCCE9E1),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Row(
+                        children: [
+                          _stat('${requests.length}', 'Permintaan'),
+                          _stat('${active.length}', 'Aktif'),
+                          _stat('${store.completedCount(me.id)}', 'Selesai'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
             Padding(
@@ -199,16 +247,24 @@ class _JobsTab extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SectionTitle('Permintaan baru',
-                      trailing: requests.isEmpty ? null : Pill('${requests.length}', color: const Color(0xFFF59E0B))),
+                  _title(
+                    'Permintaan baru',
+                    trailing: requests.isEmpty
+                        ? null
+                        : StatusPill(
+                            '${requests.length} baru',
+                            bg: const Color(0xFFFFF1D0),
+                            fg: const Color(0xFF805600),
+                          ),
+                  ),
                   if (requests.isEmpty) empty('Belum ada permintaan baru.'),
                   for (final b in requests) _RequestCard(booking: b),
-                  const SectionTitle('Pekerjaan aktif'),
+                  _title('Pekerjaan aktif'),
                   if (active.isEmpty) empty('Belum ada pekerjaan aktif.'),
                   for (final b in active) BookingTile(booking: b, asPartner: true),
-                  const SectionTitle('Riwayat'),
+                  _title('Riwayat'),
                   if (history.isEmpty) empty('Belum ada riwayat.'),
-                  for (final b in history) BookingTile(booking: b, asPartner: true),
+                  for (final b in history) _HistoryCard(booking: b),
                 ],
               ),
             ),
@@ -226,74 +282,221 @@ class _RequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final b = booking;
-    final p = store.partner(b.partnerId);
     final conflict = store.conflictDays(b.partnerId, b.start, b.days, ignoreId: b.id);
-    final range = b.days > 1
-        ? '${fmtDate(b.start)} – ${fmtDate(b.end)}'
-        : fmtDate(b.start);
+    final hasConflict = conflict.isNotEmpty;
+    final initial = b.customerName.isEmpty ? '?' : b.customerName[0].toUpperCase();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppCard(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => OrderDetailPage(bookingId: b.id, asPartner: true),
-        )),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CategoryAvatar(p.category, size: 44),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: _kShadow,
+        ),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => OrderDetailPage(bookingId: b.id, asPartner: true),
+            )),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Text(b.customerName,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                      Text('${b.days} hari · ${b.payment.label}',
-                          style: const TextStyle(color: kMuted, fontSize: 12)),
+                      Container(
+                        width: 44,
+                        height: 44,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: kSoftFill,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(initial, style: kDisplay(18, color: kPrimary)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(b.customerName, style: kDisplay(16)),
+                            const SizedBox(height: 3),
+                            Text(
+                              '${b.days} hari \u00b7 ${b.payment.label}',
+                              style: const TextStyle(fontSize: 12, color: kMuted),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                ),
-                Text(rupiah(b.price),
-                    style: const TextStyle(fontWeight: FontWeight.w800, color: kPrimary)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            IconText(Icons.event, range),
-            const SizedBox(height: 4),
-            IconText(Icons.place_outlined, b.location.address),
-            if (b.notes.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              IconText(Icons.notes, b.notes, maxLines: 2),
-            ],
-            if (conflict.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              const Pill('Bentrok dengan jadwal/liburmu',
-                  color: Color(0xFFDC2626), icon: Icons.warning_amber_rounded),
-            ],
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => store.reject(b.id),
-                    child: const Text('Tolak'),
+                  const SizedBox(height: 18),
+                  Text(rupiah(b.price), style: kDisplay(23)),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const Icon(Icons.event_outlined, color: kPrimary, size: 22),
+                      const SizedBox(width: 10),
+                      Text(
+                        _rangeLongNoDays(b),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: kInk,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () {
-                      final e = store.accept(b.id);
-                      if (e != null) snack(context, e);
-                    },
-                    child: const Text('Terima'),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on_outlined, color: kPrimary, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _shortPlace(b.location.address),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: kMuted),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                  if (b.notes.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      b.notes,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, height: 1.35, color: kMuted),
+                    ),
+                  ],
+                  if (hasConflict) ...[
+                    const SizedBox(height: 14),
+                    const StatusPill(
+                      'Bentrok dengan jadwal/liburmu',
+                      bg: Color(0xFFFDEBED),
+                      fg: _kRed,
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 100,
+                        height: 52,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: kInk,
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(color: kBorder),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: () => confirmRejectBooking(context, b),
+                          child: const Text('Tolak'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SizedBox(
+                          height: 52,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kAccent,
+                              foregroundColor: kInk,
+                              disabledBackgroundColor: const Color(0xFFE2E8F0),
+                              disabledForegroundColor: kMuted,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: hasConflict
+                                ? null
+                                : () async {
+                                    final e = await store.accept(b.id);
+                                    if (e != null && context.mounted) snack(context, e);
+                                  },
+                            child: const Text('Terima'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryCard extends StatelessWidget {
+  const _HistoryCard({required this.booking});
+  final Booking booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = booking;
+    final (bg, fg) = statusColors(b.status);
+    final title = b.notes.isEmpty ? 'Pekerjaan ${b.customerName}' : b.notes.split('\n').first;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: _kShadow,
+        ),
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => OrderDetailPage(bookingId: b.id, asPartner: true),
+            )),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StatusPill(b.status.label, bg: bg, fg: fg),
+                  const SizedBox(height: 14),
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: kInk,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${_rangeShortNoDays(b)} \u00b7 ${b.customerName}',
+                    style: const TextStyle(fontSize: 12, color: kMuted),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(rupiah(b.price), style: kDisplay(16)),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -305,10 +508,27 @@ class _RequestCard extends StatelessWidget {
 class _ScheduleTab extends StatelessWidget {
   const _ScheduleTab();
 
+  String _offDaysText(Set<String> off) {
+    final today = dateOnly(DateTime.now());
+    final days = <DateTime>[];
+    for (final k in off) {
+      final p = k.split('-').map(int.parse).toList();
+      final d = DateTime(p[0], p[1], p[2]);
+      if (!d.isBefore(today)) days.add(d);
+    }
+    days.sort();
+    final byMonth = <String, List<int>>{};
+    for (final d in days) {
+      byMonth.putIfAbsent('${bulanPanjang[d.month - 1]} ${d.year}', () => []).add(d.day);
+    }
+    return byMonth.entries.map((e) => '${e.value.join(', ')} ${e.key}').join('; ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final pid = store.currentPartnerId;
     return SafeArea(
+      bottom: false,
       child: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
@@ -319,19 +539,26 @@ class _ScheduleTab extends StatelessWidget {
                       b.status == BookingStatus.berjalan))
               .toList()
             ..sort((a, b) => a.start.compareTo(b.start));
+          final offText = _offDaysText(store.partner(pid).offDays);
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              const Text('Jadwal & Ketersediaan',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: kInk)),
-              const SizedBox(height: 4),
+              Text('Jadwal &\nKetersediaan', style: kDisplay(26, height: 1.3)),
+              const SizedBox(height: 10),
               const Text(
                 'Ketuk tanggal untuk menandai libur atau membuka jadwal.',
-                style: TextStyle(color: kMuted),
+                style: TextStyle(fontSize: 14, height: 1.4, color: kMuted),
               ),
-              const SizedBox(height: 14),
-              AppCard(
+              const SizedBox(height: 22),
+              Container(
+                padding: const EdgeInsets.fromLTRB(15, 15, 15, 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: kBorder),
+                ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     AvailabilityCalendar(
                       statusOf: (d) => store.slotStatus(pid, d),
@@ -340,15 +567,72 @@ class _ScheduleTab extends StatelessWidget {
                         if (err != null) snack(context, err);
                       },
                     ),
-                    const SizedBox(height: 8),
-                    const Align(alignment: Alignment.centerLeft, child: SlotLegend()),
+                    const SlotLegend(),
+                    const SizedBox(height: 14),
                   ],
                 ),
               ),
-              const SectionTitle('Jadwal terkonfirmasi'),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3F3ED),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.verified_user_outlined, color: kPrimary),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Tanggal terjadwal terkunci.\nJadwal baru terkunci setelah kamu terima.',
+                        style: TextStyle(fontSize: 12, height: 1.45, color: kPrimary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 24, 0, 14),
+                child: Text('Jadwal terkonfirmasi', style: kDisplay(18)),
+              ),
               if (upcoming.isEmpty)
-                const Text('Belum ada.', style: TextStyle(color: kMuted)),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text('Belum ada jadwal terkonfirmasi.',
+                      style: TextStyle(color: kMuted)),
+                ),
               for (final b in upcoming) BookingTile(booking: b, asPartner: true),
+              if (offText.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: _kShadow,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const StatusPill(
+                        'Tidak tersedia',
+                        bg: Color(0xFFEDF1F5),
+                        fg: Color(0xFF53697B),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        offText,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: kInk,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
             ],
           );
         },
@@ -365,8 +649,11 @@ class _PerformanceTab extends StatelessWidget {
   Widget _stat(String value, String label) => Expanded(
         child: Column(
           children: [
-            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            Text(label, style: const TextStyle(fontSize: 12, color: kMuted)),
+            Text(value, style: kDisplay(24)),
+            const SizedBox(height: 4),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w600, color: kInk)),
           ],
         ),
       );
@@ -375,73 +662,204 @@ class _PerformanceTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final pid = store.currentPartnerId;
     return SafeArea(
+      bottom: false,
       child: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final reviews = store.reviewsOf(pid);
+          final reviews = store.reviewsOf(pid)
+            ..sort((a, b) => b.date.compareTo(a.date));
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              const Text('Performa',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: kInk)),
-              const SizedBox(height: 14),
-              AppCard(
+              Text('Performa', style: kDisplay(26)),
+              const SizedBox(height: 8),
+              const Text(
+                'Kepercayaan tumbuh dari setiap pekerjaan.',
+                style: TextStyle(fontSize: 14, color: kMuted),
+              ),
+              const SizedBox(height: 22),
+              Container(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [kDeep, kPrimary],
+                    stops: [0, 0.714],
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
                 child: Column(
                   children: [
-                    const Icon(Icons.military_tech, size: 56, color: Colors.amber),
-                    Text(store.badge(pid),
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        _stat('${store.completedCount(pid)}', 'Selesai'),
-                        _stat(store.ratingText(pid), 'Rating'),
-                        _stat('${reviews.length}', 'Ulasan'),
-                      ],
+                    Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        color: kAccent,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: const Icon(Icons.workspace_premium_rounded,
+                          color: kDeep, size: 34),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(store.badge(pid), style: kDisplay(24, color: Colors.white)),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Kerja nyata. Kepercayaan terjaga.',
+                      style: TextStyle(color: Color(0xFFC9E6DE), fontSize: 12),
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEDF1F5),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Text(
+                        'Terus bertumbuh bersama JasaKita',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF53697B),
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-              const Text(
-                'Skor bukan hukuman otomatis: penilaian mempertimbangkan konteks '
-                'keterlambatan, bukti, dan konfirmasi kedua pihak.',
-                style: TextStyle(fontSize: 12, color: kMuted),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: _kShadow,
+                ),
+                child: Row(
+                  children: [
+                    _stat('${store.completedCount(pid)}', 'Selesai'),
+                    _stat(store.ratingText(pid).replaceAll('.', ','), 'Rating'),
+                    _stat('${store.reviewCount(pid)}', 'Ulasan'),
+                  ],
+                ),
               ),
-              const SectionTitle('Ulasan pelanggan'),
-              if (reviews.isEmpty)
-                const Text('Belum ada ulasan.', style: TextStyle(color: kMuted)),
-              for (final r in reviews)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3F3ED),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            for (var i = 1; i <= 5; i++)
-                              Icon(
-                                i <= r.rating! ? Icons.star_rounded : Icons.star_outline_rounded,
-                                color: Colors.amber,
-                                size: 18,
-                              ),
-                            const SizedBox(width: 8),
-                            Text(r.customerName,
-                                style: const TextStyle(color: kMuted, fontSize: 12)),
-                          ],
-                        ),
-                        if (r.review != null) ...[
-                          const SizedBox(height: 6),
-                          Text(r.review!),
-                        ],
+                        const Icon(Icons.verified_user_outlined, color: kPrimary),
+                        const SizedBox(width: 10),
+                        Text('Penilaian yang adil', style: kDisplay(14, color: kPrimary)),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Skor bukan hukuman otomatis: penilaian mempertimbangkan konteks keterlambatan, bukti, dan konfirmasi kedua pihak.',
+                      style: TextStyle(fontSize: 14, height: 1.45, color: kPrimary),
+                    ),
+                  ],
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 24, 0, 14),
+                child: Text('Kata pelanggan', style: kDisplay(19)),
+              ),
+              if (reviews.isEmpty)
+                const Text('Belum ada ulasan.', style: TextStyle(color: kMuted)),
+              for (final r in reviews) _ReviewCard(booking: r),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _ReviewCard extends StatelessWidget {
+  const _ReviewCard({required this.booking});
+  final ReviewItem booking;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = booking;
+    final initial = r.customerName.isEmpty ? '?' : r.customerName[0].toUpperCase();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: _kShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: kSoftFill,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(initial, style: kDisplay(16, color: kPrimary)),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r.customerName,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: kInk,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${r.date.day} ${bulanPanjang[r.date.month - 1]} ${r.date.year}',
+                        style: const TextStyle(fontSize: 12, color: kMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  Icon(
+                    i <= r.rating ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: kAccent,
+                    size: 28,
+                  ),
+              ],
+            ),
+            if (r.review != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                '\u201c${r.review!}\u201d',
+                style: const TextStyle(fontSize: 14, height: 1.45, color: kMuted),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

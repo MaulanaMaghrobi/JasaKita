@@ -14,6 +14,7 @@ dependencies:
   geolocator: ^13.0.2      # GPS
   image_picker: ^1.1.2     # kamera & galeri
   http: ^1.2.2             # cari alamat (Nominatim)
+  supabase_flutter: ^2.10.0  # backend: login, database, storage, realtime
   google_fonts: ^6.2.1     # font Fraunces & Plus Jakarta Sans
 
 dev_dependencies:

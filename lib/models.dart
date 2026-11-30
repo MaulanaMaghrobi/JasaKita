@@ -68,8 +68,14 @@ class Partner {
     required this.lat,
     required this.lng,
     this.members = 1,
+    this.tagline = '',
+    this.bio = '',
+    this.tags = const [],
   });
 
+  final String tagline;
+  final String bio;
+  final List<String> tags;
   final String id;
   final String name;
   final ServiceCategory category;
@@ -80,6 +86,7 @@ class Partner {
   final double lng;
   final int members; // maks. 2 termasuk ketua
   final Set<String> offDays = {}; // hari libur (dateKey)
+  final Set<String> bookedDays = {}; // hari yang sudah terjadwal (dari server)
 
   bool get isTeam => members > 1;
 }
@@ -90,8 +97,10 @@ class JobTask {
     required this.assignee,
     required this.due,
     this.status = TaskStatus.belum,
+    this.id,
   });
 
+  String? id;
   String title;
   String assignee;
   DateTime due;
@@ -99,9 +108,25 @@ class JobTask {
 }
 
 class Milestone {
-  Milestone(this.title, this.tasks);
+  Milestone(this.title, this.tasks, {this.id, this.bookingId});
   final String title;
   final List<JobTask> tasks;
+  final String? id;
+  final String? bookingId;
+}
+
+/// Ulasan pelanggan untuk seorang mitra.
+class ReviewItem {
+  ReviewItem({
+    required this.rating,
+    required this.customerName,
+    required this.date,
+    this.review,
+  });
+  final int rating;
+  final String? review;
+  final String customerName;
+  final DateTime date;
 }
 
 /// Laporan progres / bukti penyelesaian dari mitra (dengan foto).
@@ -131,8 +156,11 @@ class Booking {
     required this.payment,
     required this.price,
     this.status = BookingStatus.diajukan,
+    this.customerId = '',
   });
 
+  final String customerId;
+  String? serverCode;
   final String id;
   final String customerName;
   final String partnerId;
@@ -151,6 +179,17 @@ class Booking {
   String? review;
 
   DateTime get end => DateTime(start.year, start.month, start.day + days - 1);
+
+  /// Kode pesanan, mis. #JK-261210-018 (tanggal mulai + nomor urut).
+  String get code {
+    final sc = serverCode;
+    if (sc != null && sc.isNotEmpty) return sc;
+    final n = int.tryParse(id.replaceAll(RegExp(r'\D'), '')) ?? 0;
+    final yy = (start.year % 100).toString().padLeft(2, '0');
+    final mm = start.month.toString().padLeft(2, '0');
+    final dd = start.day.toString().padLeft(2, '0');
+    return '#JK-$yy$mm$dd-${n.toString().padLeft(3, '0')}';
+  }
 
   bool covers(DateTime d) {
     final x = dateOnly(d);
@@ -209,3 +248,47 @@ double distanceMeters(double lat1, double lng1, double lat2, double lng2) {
 
 String fmtDistance(double m) =>
     m < 1000 ? '${m.round()} m' : '${(m / 1000).toStringAsFixed(1)} km';
+
+// ---------- Chat ----------
+
+class ChatMessage {
+  ChatMessage({
+    required this.fromCustomer,
+    required this.text,
+    required this.time,
+    this.photos = const [],
+    this.id,
+    this.readAt,
+  });
+
+  final String? id; // null = belum tersimpan di server
+  final bool fromCustomer;
+  final String text;
+  final DateTime time;
+  final List<Uint8List> photos;
+  final DateTime? readAt;
+
+  bool sending = false; // sedang dikirim
+  bool failed = false; // gagal dikirim (bisa dicoba lagi)
+  bool delivered = false; // sudah masuk server, menunggu disegarkan
+}
+
+/// Satu percakapan antara satu pelanggan dan satu mitra.
+class ChatThread {
+  ChatThread({
+    required this.partnerId,
+    required this.customerName,
+    this.customerId = '',
+    this.id,
+  });
+
+  String? id; // null = belum dibuat di server
+  final String partnerId;
+  final String customerId;
+  final String customerName;
+  final List<ChatMessage> messages = [];
+  int customerUnread = 0;
+  int partnerUnread = 0;
+
+  ChatMessage? get last => messages.isEmpty ? null : messages.last;
+}

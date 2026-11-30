@@ -87,16 +87,23 @@ class GeoService {
 
 /// Peta kecil (pratinjau, tidak bisa digeser) dengan satu penanda.
 class MiniMap extends StatelessWidget {
-  const MiniMap({super.key, required this.lat, required this.lng, this.height = 140});
+  const MiniMap({
+    super.key,
+    required this.lat,
+    required this.lng,
+    this.height = 140,
+    this.radius = 16,
+  });
   final double lat;
   final double lng;
   final double height;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
     final point = LatLng(lat, lng);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
         height: height,
         child: IgnorePointer(
@@ -156,6 +163,8 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   bool _searching = false;
   String? _searchError;
   List<PickedLocation> _results = [];
+  Timer? _toastTimer;
+  ({String title, String body})? _toast;
 
   @override
   void initState() {
@@ -173,6 +182,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   void dispose() {
     _reverseTimer?.cancel();
     _searchTimer?.cancel();
+    _toastTimer?.cancel();
     _searchCtrl.dispose();
     _searchFocus.dispose();
     _map.dispose();
@@ -186,12 +196,34 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
       _moveTo(p, 17);
       await _reverse();
     } on LocationException catch (e) {
-      if (!silent && mounted) snack(context, e.message);
+      if (!silent && mounted) {
+        if (e.message.contains('belum aktif')) {
+          _showToast('GPS belum aktif.', 'Nyalakan GPS, atau cari alamat secara manual.');
+        } else {
+          _showToast(
+            'Izin lokasi ditolak.',
+            'Aktifkan GPS di pengaturan, atau cari alamat secara manual.',
+          );
+        }
+      }
     } catch (_) {
-      if (!silent && mounted) snack(context, 'Gagal mendapatkan lokasi saat ini.');
+      if (!silent && mounted) {
+        _showToast(
+          'Gagal mendapatkan lokasi.',
+          'Coba lagi, atau cari alamat secara manual.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _locating = false);
     }
+  }
+
+  void _showToast(String title, String body) {
+    _toastTimer?.cancel();
+    setState(() => _toast = (title: title, body: body));
+    _toastTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _toast = null);
+    });
   }
 
   void _moveTo(LatLng p, double zoom) {
@@ -392,71 +424,151 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
             ),
           ),
           Positioned(
-            right: 16,
-            bottom: 190,
-            child: FloatingActionButton.small(
-              heroTag: 'gps',
-              backgroundColor: Colors.white,
-              foregroundColor: kPrimary,
-              onPressed: _locating ? null : _useGps,
-              child: _locating
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.my_location),
-            ),
-          ),
-          Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 12)],
-              ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Lokasi terpilih',
-                      style: TextStyle(color: kMuted, fontSize: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 16, bottom: 12),
+                    child: Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      elevation: 4,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: _locating ? null : _useGps,
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: _locating
+                              ? const Padding(
+                                  padding: EdgeInsets.all(14),
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.my_location, color: kPrimary),
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
+                  ),
+                ),
+                if (_toast != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF081C2E),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _toast!.title,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _toast!.body,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                    boxShadow: [
+                      BoxShadow(color: Color(0x33081C2E), blurRadius: 16, offset: Offset(0, -4)),
+                    ],
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.place, color: kPrimary),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _loadingAddress
-                                ? 'Mencari alamat…'
-                                : (_address.isEmpty ? 'Geser peta untuk memilih' : _address),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: kBorder,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF1D0),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Text(
+                            'TITIK PENGERJAAN',
+                            style: TextStyle(
+                              color: Color(0xFF805600),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text('Lokasi terpilih', style: kDisplay(20)),
+                        const SizedBox(height: 6),
+                        Text(
+                          _loadingAddress
+                              ? 'Mencari alamat\u2026'
+                              : (_address.isEmpty ? 'Geser peta untuk memilih lokasi' : _address),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: kMuted, fontSize: 13.5, height: 1.4),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kAccent,
+                              foregroundColor: kInk,
+                              disabledBackgroundColor: const Color(0xFFE2E8F0),
+                              disabledForegroundColor: kMuted,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: _loadingAddress ? null : _confirm,
+                            child: const Text('Pilih lokasi ini'),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _loadingAddress ? null : _confirm,
-                        child: const Text('Pilih lokasi ini'),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ],

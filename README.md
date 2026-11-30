@@ -164,3 +164,20 @@ Peta dan data alamat © [OpenStreetMap](https://www.openstreetmap.org/copyright)
 Kelompok 4, Pemrograman Bergerak, Kelas A.
 
 <!-- Tambahkan nama anggota dan screenshot aplikasi di sini -->
+
+## Pembaruan: fitur Chat & penyesuaian desain Figma (tahap 1)
+- **Chat sebelum memesan** (teks + foto): tab Chat di sisi pelanggan dan mitra, tombol chat di profil mitra
+  dan di detail pesanan, balasan cepat, dan badge pesan belum dibaca.
+- **Layar pilih peran, beranda, dan detail mitra** disesuaikan dengan desain Figma.
+- **Form pesan dan layar pilih lokasi** disesuaikan dengan desain Figma (nilai diambil langsung dari file Figma).
+- **Pesanan, detail pesanan, dan dialog** (batalkan, tolak, selesaikan, konfirmasi selesai + ulasan, tambah revisi, tambah tugas, sumber foto, lapor progres, penampil foto) disesuaikan dengan desain Figma.
+- **Sisi mitra** (dashboard Pekerjaan, Jadwal & Ketersediaan, Performa, menu bawah 4 tab) dan kalender ketersediaan (✓ ◆ −) disesuaikan dengan desain Figma.
+- **Chat** (inbox dengan kondisi memuat dan kosong, ruang chat, gelembung, balasan cepat, kolom pesan, lampiran foto) dan notifikasi toast gelap sesuai desain Figma. Setelah mengirim pesanan, aplikasi langsung membuka tab Pesanan.
+- Semua layar utama dari desain Figma sudah diterapkan. Tahap berikutnya: backend (Supabase).
+
+## Backend (Supabase) - tahap B2
+- Login/daftar Pelanggan dan Mitra (email + kata sandi), sesi tersimpan otomatis.
+- Daftar mitra, profil, dan statistik diambil dari database. Hari libur mitra tersimpan di database.
+- **B3:** pesanan, jadwal terkunci, timeline & tugas, revisi, laporan progres, dan foto bukti tersimpan di Supabase (Storage) dan tersinkron realtime antara pelanggan & mitra.
+- **B5:** chat pelanggan-mitra (teks + foto) tersimpan di Supabase dan masuk realtime, lengkap dengan badge belum dibaca dan status "pesan gagal terkirim" + coba lagi. Percakapan baru hanya bisa dimulai oleh pelanggan.
+- Skema database dan panduan: lihat folder `backend/` (SETUP.md).

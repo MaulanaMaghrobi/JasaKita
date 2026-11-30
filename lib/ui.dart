@@ -36,7 +36,7 @@ const kCardShadow = [
 TextStyle kDisplay(
   double size, {
   Color color = kInk,
-  FontWeight weight = FontWeight.w700,
+  FontWeight weight = FontWeight.w600,
   double height = 1.15,
 }) =>
     GoogleFonts.sora(
@@ -143,13 +143,34 @@ ThemeData buildTheme() {
   );
 }
 
-void snack(BuildContext c, String m) {
-  ScaffoldMessenger.of(c)
+void snack(BuildContext c, String m, {IconData? icon}) {
+  showToast(ScaffoldMessenger.of(c), m, icon: icon);
+}
+
+/// Toast gelap mengambang (di atas menu bawah), sesuai desain.
+void showToast(ScaffoldMessengerState messenger, String m, {IconData? icon}) {
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(m),
+      backgroundColor: kDeep,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      content: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, color: kSage, size: 22),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Text(
+              m,
+              style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.4),
+            ),
+          ),
+        ],
+      ),
     ));
 }
 
@@ -408,7 +429,12 @@ class _FloatNavButton extends StatelessWidget {
             ),
             child: Center(
               child: item.badge > 0
-                  ? Badge(label: Text('${item.badge}'), child: icon)
+                  ? Badge(
+                      backgroundColor: kAccent,
+                      textColor: kDeep,
+                      label: Text('${item.badge}'),
+                      child: icon,
+                    )
                   : icon,
             ),
           ),
