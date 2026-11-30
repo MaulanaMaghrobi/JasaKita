@@ -1,6 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'auth.dart';
+import 'backend.dart';
+import 'config.dart';
 import 'customer.dart';
 import 'models.dart';
 import 'partner.dart';
@@ -11,7 +15,14 @@ import 'ui.dart';
 /// Nama aplikasi belum diputuskan (lihat slide 18) — ganti di sini.
 const appName = 'JasaKita';
 
-void main() => runApp(const JasaApp());
+/// Lebar maksimum tampilan aplikasi (layar HP).
+const double _kMaxAppWidth = 430;
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  runApp(const JasaApp());
+}
 
 class JasaApp extends StatelessWidget {
   const JasaApp({super.key});
@@ -22,13 +33,38 @@ class JasaApp extends StatelessWidget {
       title: appName,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      // Di layar lebar (Chrome/desktop/tablet) tampil sebagai layar HP di tengah,
+      // sesuai desain Figma (390 px). Di HP asli tidak ada perubahan.
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        if (mq.size.width <= _kMaxAppWidth) return child!;
+        return ColoredBox(
+          color: const Color(0xFFD5DEDC),
+          child: Center(
+            child: Container(
+              width: _kMaxAppWidth,
+              decoration: const BoxDecoration(
+                boxShadow: [
+                  BoxShadow(color: Color(0x33081C2E), blurRadius: 32),
+                ],
+              ),
+              child: ClipRect(
+                child: MediaQuery(
+                  data: mq.copyWith(size: Size(_kMaxAppWidth, mq.size.height)),
+                  child: child!,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
       home: const RoleGate(),
     );
   }
 }
 
 /// Layar awal: foto sinematik yang bergeser otomatis + pilih peran.
-/// (Login sungguhan menyusul setelah backend dipilih.)
+/// Setelah itu masuk / daftar lewat Supabase (otomatis bila sesi masih tersimpan).
 class RoleGate extends StatefulWidget {
   const RoleGate({super.key});
 
@@ -39,6 +75,7 @@ class RoleGate extends StatefulWidget {
 class _RoleGateState extends State<RoleGate> {
   int _i = 0;
   Timer? _timer;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -46,6 +83,41 @@ class _RoleGateState extends State<RoleGate> {
     _timer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (mounted) setState(() => _i = (_i + 1) % heroPhotoIds.length);
     });
+    _autoLogin();
+  }
+
+  /// Bila sesi login masih tersimpan, langsung masuk sesuai perannya.
+  Future<void> _autoLogin() async {
+    if (supabase.auth.currentSession == null) return;
+    setState(() => _busy = true);
+    final ok = await store.bootstrap();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (ok) _open(store.role == 'partner' ? const PartnerShell() : const CustomerShell());
+  }
+
+  Future<void> _pick(String role) async {
+    if (_busy) return;
+    if (supabase.auth.currentSession != null) {
+      if (!store.loaded) {
+        setState(() => _busy = true);
+        final ok = await store.bootstrap();
+        if (!mounted) return;
+        setState(() => _busy = false);
+        if (!ok) {
+          snack(context, 'Gagal memuat akun. Periksa koneksi internet.');
+          return;
+        }
+      }
+      if (store.role == role) {
+        _open(role == 'partner' ? const PartnerShell() : const CustomerShell());
+      } else {
+        final actual = store.role == 'partner' ? 'Mitra' : 'Pelanggan';
+        snack(context, 'Kamu masuk sebagai $actual. Keluar dulu untuk ganti peran.');
+      }
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => AuthPage(role: role)));
   }
 
   @override
@@ -55,82 +127,56 @@ class _RoleGateState extends State<RoleGate> {
   }
 
   void _open(Widget page) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    Navigator.of(context).push(MaterialPageRoute(
+      settings: RouteSettings(name: page is CustomerShell ? '/customer' : '/partner'),
+      builder: (_) => page,
+    ));
   }
 
-  Widget _roleButton({
+  Widget _roleCard({
     required IconData icon,
+    required Color tint,
     required String title,
     required String sub,
-    required Widget page,
-    required bool primary,
+    required String role,
   }) {
-    final fg = primary ? kDeep : Colors.white;
-    final row = Padding(
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: primary ? kDeep : Colors.white.withOpacity(0.18),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(icon, color: primary ? kAccent : Colors.white, size: 26),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(color: fg, fontSize: 16.5, fontWeight: FontWeight.w800),
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _pick(role),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: tint,
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  sub,
-                  style: TextStyle(color: fg.withOpacity(0.78), fontSize: 12.5),
+                child: Icon(icon, color: kPrimary, size: 26),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: kDisplay(17)),
+                    const SizedBox(height: 3),
+                    Text(
+                      sub,
+                      style: const TextStyle(color: kMuted, fontSize: 12.5, height: 1.25),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const Icon(Icons.arrow_forward_rounded, color: kInk),
+            ],
           ),
-          Icon(Icons.arrow_forward_rounded, color: fg),
-        ],
-      ),
-    );
-    if (primary) {
-      return Material(
-        color: kAccent,
-        borderRadius: BorderRadius.circular(24),
-        elevation: 8,
-        shadowColor: kAccent.withOpacity(0.5),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () => _open(page),
-          child: row,
         ),
-      );
-    }
-    return Glass(radius: 24, onTap: () => _open(page), child: row);
-  }
-
-  Widget _trust(IconData icon, String text) {
-    return Expanded(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 15, color: kSage),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 2,
-              style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.2),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -159,12 +205,12 @@ class _RoleGateState extends State<RoleGate> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0x99081C2E),
-                  Color(0x14081C2E),
-                  Color(0xE6081C2E),
-                  Color(0xFF081C2E),
+                  Color(0x80081C2E),
+                  Color(0x1A081C2E),
+                  Color(0xB3081C2E),
+                  Color(0xF2081C2E),
                 ],
-                stops: [0.0, 0.28, 0.66, 1.0],
+                stops: [0.0, 0.3, 0.62, 1.0],
               ),
             ),
           ),
@@ -175,71 +221,61 @@ class _RoleGateState extends State<RoleGate> {
                   constraints: BoxConstraints(minHeight: c.maxHeight),
                   child: IntrinsicHeight(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 14),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Reveal(
                             child: Row(
                               children: [
-                                Glass(
-                                  radius: 16,
-                                  child: const Padding(
-                                    padding: EdgeInsets.all(10),
-                                    child: Icon(Icons.handshake_rounded, color: kAccent, size: 26),
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: kAccent,
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
+                                  child: const Icon(Icons.check_rounded, color: kDeep, size: 24),
                                 ),
-                                const SizedBox(width: 12),
-                                Text(appName, style: kDisplay(22, color: Colors.white)),
+                                const SizedBox(width: 10),
+                                Text(appName, style: kDisplay(24, color: Colors.white)),
                               ],
                             ),
                           ),
                           const Spacer(),
                           Reveal(
                             delayMs: 150,
-                            child: Glass(
-                              radius: 20,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF34D399),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '${store.partners.length} mitra siap kerja · ${ServiceCategory.values.length} kategori',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: const Text(
+                                'JASA LOKAL, KERJA TOTAL',
+                                style: TextStyle(
+                                  color: kDeep,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.3,
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 16),
+                          const SizedBox(height: 14),
                           Reveal(
                             delayMs: 250,
                             child: Text(
-                              'Jasa terbaik,\ndekat denganmu.',
-                              style: kDisplay(40, color: Colors.white, height: 1.08),
+                              'Tenaga andalan.\nPekerjaan tertata.',
+                              style: kDisplay(34, color: Colors.white, height: 1.15),
                             ),
                           ),
                           const SizedBox(height: 12),
                           Reveal(
                             delayMs: 350,
                             child: const Text(
-                              'Cari tukang, buruh tani, hingga servis elektronik. Pesan, pantau lewat foto, beres.',
-                              style: TextStyle(color: Colors.white70, fontSize: 15, height: 1.45),
+                              'Menghubungkan jasa.\nMerapikan pekerjaan.',
+                              style: TextStyle(color: Colors.white, fontSize: 15, height: 1.45),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -258,70 +294,54 @@ class _RoleGateState extends State<RoleGate> {
                                 ),
                             ],
                           ),
-                          const SizedBox(height: 22),
+                          const SizedBox(height: 18),
                           Reveal(
-                            delayMs: 450,
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final cat in ServiceCategory.values)
-                                  Glass(
-                                    radius: 20,
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 7,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(cat.icon, size: 15, color: kSage),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            cat.label,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
+                            delayMs: 500,
+                            child: Glass(
+                              radius: 28,
+                              opacity: 0.14,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Padding(
+                                      padding: EdgeInsets.fromLTRB(4, 2, 0, 12),
+                                      child: Text(
+                                        'Mulai sebagai',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                    _roleCard(
+                                      icon: Icons.home_outlined,
+                                      tint: const Color(0xFFFFF1D0),
+                                      title: 'Pelanggan',
+                                      sub: 'Cari, pesan, dan pantau pekerjaan',
+                                      role: 'customer',
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _roleCard(
+                                      icon: Icons.work_outline_rounded,
+                                      tint: const Color(0xFFE2F3EF),
+                                      title: 'Mitra',
+                                      sub: 'Kelola jadwal, pesanan, dan progres',
+                                      role: 'partner',
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 22),
-                          Reveal(
-                            delayMs: 550,
-                            child: _roleButton(
-                              icon: Icons.search_rounded,
-                              title: 'Cari jasa sekarang',
-                              sub: 'Masuk sebagai Pelanggan',
-                              page: const CustomerShell(),
-                              primary: true,
+                          const SizedBox(height: 16),
+                          const Center(
+                            child: Text(
+                              'Mode demo',
+                              style: TextStyle(color: Colors.white70, fontSize: 12),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Reveal(
-                            delayMs: 650,
-                            child: _roleButton(
-                              icon: Icons.engineering_rounded,
-                              title: 'Saya mitra jasa',
-                              sub: 'Kelola pesanan, jadwal & progres',
-                              page: const PartnerShell(),
-                              primary: false,
-                            ),
-                          ),
-                          const SizedBox(height: 18),
-                          Row(
-                            children: [
-                              _trust(Icons.verified_rounded, 'Mitra terpercaya'),
-                              _trust(Icons.photo_camera_rounded, 'Pantau lewat foto'),
-                              _trust(Icons.payments_rounded, 'Bayar digital / tunai'),
-                            ],
                           ),
                         ],
                       ),
@@ -331,6 +351,13 @@ class _RoleGateState extends State<RoleGate> {
               ),
             ),
           ),
+          if (_busy)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Color(0x66081C2E),
+                child: Center(child: CircularProgressIndicator(color: Colors.white)),
+              ),
+            ),
         ],
       ),
     );

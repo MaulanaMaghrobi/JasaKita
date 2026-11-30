@@ -3,9 +3,9 @@ import 'models.dart';
 import 'ui.dart';
 
 Color slotColor(SlotStatus s) => switch (s) {
-      SlotStatus.tersedia => const Color(0xFFBBF7D0),
-      SlotStatus.terjadwal => const Color(0xFFBFDBFE),
-      SlotStatus.tidakTersedia => const Color(0xFFD1D5DB),
+      SlotStatus.tersedia => const Color(0xFFE1F4E9),
+      SlotStatus.terjadwal => const Color(0xFFE8F0FC),
+      SlotStatus.tidakTersedia => const Color(0xFFEDF1F5),
     };
 
 String slotLabel(SlotStatus s) => switch (s) {
@@ -22,34 +22,20 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) => Pill(status.label, color: status.color);
 }
 
+/// Keterangan simbol kalender: ✓ Tersedia, ◆ Terjadwal, − Tidak tersedia.
 class SlotLegend extends StatelessWidget {
   const SlotLegend({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 16,
-      runSpacing: 4,
-      children: [
-        for (final s in SlotStatus.values)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(color: slotColor(s), shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 6),
-              Text(slotLabel(s), style: const TextStyle(fontSize: 12, color: kMuted)),
-            ],
-          ),
-      ],
+    return const Text(
+      '\u2713 Tersedia   \u25C6 Terjadwal   \u2212 Tidak tersedia',
+      style: TextStyle(fontSize: 12, color: kMuted),
     );
   }
 }
 
-/// Kalender bulanan dengan warna status ketersediaan per hari.
+/// Kalender bulanan dengan status ketersediaan per hari (✓ ◆ −).
 class AvailabilityCalendar extends StatefulWidget {
   const AvailabilityCalendar({super.key, required this.statusOf, this.onDayTap});
 
@@ -71,70 +57,125 @@ class _AvailabilityCalendarState extends State<AvailabilityCalendar> {
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
     final offset = _month.weekday - 1; // Senin = 0
 
+    final cells = <Widget?>[
+      for (var i = 0; i < offset; i++) null,
+      for (var d = 1; d <= daysInMonth; d++)
+        _cell(DateTime(_month.year, _month.month, d), today),
+    ];
+    while (cells.length % 7 != 0) {
+      cells.add(null);
+    }
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            IconButton(onPressed: () => _shift(-1), icon: const Icon(Icons.chevron_left)),
-            Text(
-              '${bulanPanjang[_month.month - 1]} ${_month.year}',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            Expanded(
+              child: Text(
+                '${bulanPanjang[_month.month - 1]} ${_month.year}',
+                style: kDisplay(16),
+              ),
             ),
-            IconButton(onPressed: () => _shift(1), icon: const Icon(Icons.chevron_right)),
+            _chevron(Icons.chevron_left_rounded, () => _shift(-1)),
+            _chevron(Icons.chevron_right_rounded, () => _shift(1)),
           ],
         ),
+        const SizedBox(height: 10),
         Row(
           children: [
             for (final h in ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'])
               Expanded(
                 child: Center(
-                  child: Text(h, style: const TextStyle(fontSize: 12, color: kMuted)),
+                  child: Text(
+                    h,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: kMuted,
+                    ),
+                  ),
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 4),
-        GridView.count(
-          crossAxisCount: 7,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
-            for (var i = 0; i < offset; i++) const SizedBox.shrink(),
-            for (var d = 1; d <= daysInMonth; d++)
-              _cell(DateTime(_month.year, _month.month, d), today),
-          ],
-        ),
+        const SizedBox(height: 14),
+        for (var r = 0; r < cells.length ~/ 7; r++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Row(
+              children: [
+                for (var c = 0; c < 7; c++) ...[
+                  if (c > 0) const SizedBox(width: 8),
+                  Expanded(child: cells[r * 7 + c] ?? const SizedBox(height: 36)),
+                ],
+              ],
+            ),
+          ),
       ],
     );
   }
 
+  Widget _chevron(IconData icon, VoidCallback onTap) => InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(icon, color: kPrimary, size: 24),
+        ),
+      );
+
   Widget _cell(DateTime date, DateTime today) {
     final past = date.isBefore(today);
-    final status = widget.statusOf(date);
     final isToday = date == today;
-    return Padding(
-      padding: const EdgeInsets.all(2.5),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: (past || widget.onDayTap == null) ? null : () => widget.onDayTap!(date),
-        child: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            color: past ? Colors.transparent : slotColor(status),
-            border: isToday ? Border.all(color: kPrimary, width: 2) : null,
-          ),
-          child: Text(
-            '${date.day}',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isToday ? FontWeight.w800 : FontWeight.w500,
-              color: past ? Colors.grey.shade400 : kInk,
-            ),
-          ),
+    final status = widget.statusOf(date);
+    final (bg, fg, mark) = switch (status) {
+      SlotStatus.tersedia => (
+          const Color(0xFFE1F4E9),
+          const Color(0xFF1D714C),
+          '\u2713',
         ),
+      SlotStatus.terjadwal => (
+          const Color(0xFFE8F0FC),
+          const Color(0xFF2563AB),
+          '\u25C6',
+        ),
+      SlotStatus.tidakTersedia => (
+          const Color(0xFFEDF1F5),
+          const Color(0xFF53697B),
+          '\u2212',
+        ),
+    };
+    final color = isToday && status == SlotStatus.tersedia ? kPrimary : fg;
+    final cell = Container(
+      height: 36,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: isToday ? Border.all(color: kPrimary, width: 2) : null,
       ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '${date.day}',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+          ),
+          const SizedBox(width: 4),
+          Text(mark, style: TextStyle(fontSize: 11, color: color)),
+        ],
+      ),
+    );
+    final tappable = !past && widget.onDayTap != null;
+    return Opacity(
+      opacity: past ? 0.38 : 1,
+      child: tappable
+          ? InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => widget.onDayTap!(date),
+              child: cell,
+            )
+          : cell,
     );
   }
 }

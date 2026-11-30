@@ -22,11 +22,11 @@ const Map<ServiceCategory, List<int>> _photoIds = {
 };
 
 /// Foto hero layar awal (digeser otomatis) + ilustrasi cadangannya.
-const heroPhotoIds = [35544010, 13930482, 2136243];
+const heroPhotoIds = [13930482, 16392127, 35544010];
 const heroFallbacks = [
-  ServiceCategory.pertanian,
   ServiceCategory.bangunan,
-  ServiceCategory.elektronik,
+  ServiceCategory.angkut,
+  ServiceCategory.pertanian,
 ];
 
 /// Angka stabil dari teks (supaya mitra yang sama selalu dapat foto yang sama).
