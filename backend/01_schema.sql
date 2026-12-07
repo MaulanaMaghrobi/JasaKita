@@ -675,6 +675,10 @@ revoke all on function public.confirm_booking(uuid, integer, text)    from publi
 revoke all on function public.partner_unavailable_days(uuid, date, date) from public, anon;
 revoke all on function public.partner_reviews(uuid)                   from public, anon;
 revoke all on function public.mark_thread_read(uuid)                  from public, anon;
+revoke execute on function public.assert_available(uuid, date, integer, uuid) from public, anon, authenticated;
+revoke execute on function public.is_booking_party(uuid)              from public, anon;
+revoke execute on function public.partner_can_edit_tasks(uuid)        from public, anon;
+revoke execute on function public.is_thread_party(uuid)               from public, anon;
 
 grant execute on function public.accept_booking(uuid)                 to authenticated;
 grant execute on function public.reject_booking(uuid)                 to authenticated;
